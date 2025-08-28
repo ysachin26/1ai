@@ -28,7 +28,8 @@ import { useRouter } from "next/navigation";
 import { useConversationById } from "@/hooks/useConversation";
 import { useCredits } from "@/hooks/useCredits";
 import { UpgradeCTA } from "@/components/ui/upgrade-cta";
-import { useConversationContext } from "@/contexts/conversation-context";
+import { useGlobalKeyPress } from "@/hooks/useGlobalKeyPress";
+import { useExecutionContext } from "@/contexts/execution-context";
 
 const geistMono = Geist_Mono({
   subsets: ["latin"],
@@ -60,6 +61,7 @@ const UIInput = ({
   const [copied, setCopied] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const [isWrapped, setIsWrapped] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(
@@ -75,20 +77,12 @@ const UIInput = ({
     isLoading: isCreditsLoading,
     refetchCredits,
   } = useCredits();
-  const { refreshConversations } = useConversationContext();
+  const { refreshExecutions } = useExecutionContext();
   const router = useRouter();
 
   const toggleWrap = useCallback(() => {
     setIsWrapped((prev) => !prev);
   }, []);
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
-
-  useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
 
   useEffect(() => {
     if (conversation?.messages && initialConversationId) {
@@ -96,6 +90,15 @@ const UIInput = ({
       setShowWelcome(false);
     }
   }, [conversation, initialConversationId]);
+
+  useGlobalKeyPress({
+    inputRef: textareaRef,
+    onKeyPress: (key: string) => {
+      setQuery(prev => prev + key);
+    },
+    disabled: !!(userCredits && userCredits.credits <= 0 && !userCredits.isPremium),
+    loading: isLoading,
+  });
 
   const processStream = async (response: Response, userMessage: string) => {
     if (!response.ok) {
@@ -219,7 +222,7 @@ const UIInput = ({
     } finally {
       setIsLoading(false);
       abortControllerRef.current = null;
-      await refreshConversations();
+      await refreshExecutions();
     }
   };
 
@@ -304,7 +307,7 @@ const UIInput = ({
 
   if (initialConversationId && converstionLoading) {
     return (
-      <div className="flex w-full overflow-hidden">
+      <div className="flex w-full overflow-hidden h-[96dvh]">
         <div className="relative flex h-full w-full flex-col">
           <div className="flex h-full w-full flex-col items-center justify-center">
             <div className="flex flex-col items-center gap-4">
@@ -555,6 +558,8 @@ const UIInput = ({
               className="bg-accent/30 dark:bg-accent/10 flex w-full flex-col rounded-xl p-3"
             >
               <Textarea
+                ref={textareaRef}
+                autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
